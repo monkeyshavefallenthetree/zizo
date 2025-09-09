@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FitCoach Admin Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, getDocs, getDoc, doc, updateDoc, deleteDoc, query, where, addDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getAuth, signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        
+        const firebaseConfig = {
+            apiKey: "AIzaSyB1dOBoH9GHnxAJhuax2_SLtaY8sfFuncY",
+            authDomain: "gyma-249b7.firebaseapp.com",
+            projectId: "gyma-249b7",
+            storageBucket: "gyma-249b7.appspot.com",
+            messagingSenderId: "169812675743",
+            appId: "1:169812675743:web:96edecbeb219d06f9da6aa",
+            measurementId: "G-RSRZ508FK4"
+        };
+        
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        
+        window.db = db;
+        window.auth = auth;
+        window.getDocs = getDocs;
+        window.getDoc = getDoc;
+        window.collection = collection;
+        window.doc = doc;
+        window.updateDoc = updateDoc;
+        window.deleteDoc = deleteDoc;
+        window.addDoc = addDoc;
+        window.query = query;
+        window.where = where;
+        window.signInWithEmailAndPassword = signInWithEmailAndPassword;
+        window.onAuthStateChanged = onAuthStateChanged;
+    </script>
+    
+    <style>
+        /* ... existing styles ... */
+        
+        /* New styles for flexible measurement */
+        .serving-controls {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 0.5rem;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+        .serving-controls input {
+            width: 100px;
+            padding: 0.5rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+        }
+        .serving-controls select {
+            padding: 0.5rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+        }
+        .serving-label {
+            font-size: 0.875rem;
+            color: #6b7280;
+        }
+        .meal-item .nutrition-inputs {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.5rem;
+        }
+        .nutrition-input {
+            padding: 0.5rem;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.375rem;
+            background: #f9fafb;
+            text-align: center;
+        }
+        .nutrition-label {
+            font-size: 0.75rem;
+            color: #6b7280;
+            margin-bottom: 0.25rem;
+        }
+        .nutrition-value {
+            font-weight: 600;
+            color: #1f2937;
+        }
+    </style>
+</head>
+<body>
+    <!-- ... existing HTML structure ... -->
+
+    <!-- Food Selection Modal -->
+    <div class="modal" id="foodSelectionModal">
+        <div class="modal-content" style="max-width: 900px; max-height: 80vh; overflow-y: auto;">
+            <div class="modal-header">
+                <h3 class="modal-title">Select Food Item</h3>
+                <button class="modal-close" onclick="closeModal('foodSelectionModal')">&times;</button>
+            </div>
+            <div class="food-selection-content">
+                <div class="food-search">
+                    <input type="text" id="foodSearchInput" placeholder="Search for food..." onkeyup="filterFoods()">
+                    <select id="foodCategoryFilter" onchange="filterFoods()">
+                        <option value="">All Categories</option>
+                        <option value="breakfast">Breakfast</option>
+                        <option value="protein">Protein Sources</option>
+                        <option value="vegetables">Vegetables</option>
+                        <option value="fruits">Fruits</option>
+                        <option value="grains">Grains & Carbs</option>
+                        <option value="dairy">Dairy</option>
+                        <option value="nuts">Nuts & Seeds</option>
+                        <option value="snacks">Snacks</option>
+                    </select>
+                </div>
+                <div id="foodList" class="food-list">
+                    <!-- Food items will be populated here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Updated food database with nutrition per 100g
+        const foodDatabase = [
+            // Breakfast Foods (per 100g)
+            { name: "Oatmeal", calories: 389, protein: 17, carbs: 66, fat: 7, category: "breakfast" },
+            { name: "Greek Yogurt", calories: 59, protein: 10, carbs: 3.6, fat: 0.4, category: "breakfast" },
+            { name: "Eggs", calories: 155, protein: 13, carbs: 1.1, fat: 11, category: "breakfast" },
+            { name: "Whole Wheat Bread", calories: 265, protein: 13, carbs: 48, fat: 3.5, category: "breakfast" },
+            { name: "Banana", calories: 89, protein: 1.1, carbs: 22.8, fat: 0.3, category: "breakfast" },
+            { name: "Blueberries", calories: 57, protein: 0.7, carbs: 14.5, fat: 0.3, category: "breakfast" },
+            { name: "Almonds", calories: 579, protein: 21, carbs: 22, fat: 50, category: "breakfast" },
+            { name: "Milk", calories: 61, protein: 3.3, carbs: 4.8, fat: 3.3, category: "breakfast" },
+            
+            // Protein Sources (per 100g)
+            { name: "Chicken Breast", calories: 165, protein: 31, carbs: 0, fat: 3.6, category: "protein" },
+            { name: "Salmon", calories: 208, protein: 20, carbs: 0, fat: 13, category: "protein" },
+            { name: "Lean Beef", calories: 250, protein: 26, carbs: 0, fat: 17, category: "protein" },
+            { name: "Tuna", calories: 132, protein: 29, carbs: 0, fat: 1, category: "protein" },
+            { name: "Turkey Breast", calories: 135, protein: 30, carbs: 0, fat: 0.7, category: "protein" },
+            { name: "Tofu", calories: 76, protein: 8, carbs: 1.9, fat: 4.8, category: "protein" },
+            { name: "Lentils", calories: 116, protein: 9, carbs: 20, fat: 0.4, category: "protein" },
+            { name: "Black Beans", calories: 132, protein: 9, carbs: 24, fat: 0.5, category: "protein" },
+            
+            // Vegetables (per 100g)
+            { name: "Broccoli", calories: 34, protein: 2.8, carbs: 7, fat: 0.4, category: "vegetables" },
+            { name: "Spinach", calories: 23, protein: 2.9, carbs: 3.6, fat: 0.4, category: "vegetables" },
+            { name: "Carrots", calories: 41, protein: 0.9, carbs: 10, fat: 0.2, category: "vegetables" },
+            { name: "Bell Pepper", calories: 20, protein: 0.9, carbs: 4.6, fat: 0.2, category: "vegetables" },
+            { name: "Cauliflower", calories: 25, protein: 1.9, carbs: 5, fat: 0.3, category: "vegetables" },
+            { name: "Sweet Potato", calories: 86, protein: 1.6, carbs: 20, fat: 0.1, category: "vegetables" },
+            { name: "Kale", calories: 49, protein: 4.3, carbs: 9, fat: 0.9, category: "vegetables" },
+            { name: "Cucumber", calories: 15, protein: 0.7, carbs: 3.6, fat: 0.1, category: "vegetables" },
+            
+            // Fruits (per 100g)
+            { name: "Apple", calories: 52, protein: 0.3, carbs: 14, fat: 0.2, category: "fruits" },
+            { name: "Orange", calories: 47, protein: 0.9, carbs: 12, fat: 0.1, category: "fruits" },
+            { name: "Strawberries", calories: 32, protein: 0.7, carbs: 7.7, fat: 0.3, category: "fruits" },
+            { name: "Grapes", calories: 69, protein: 0.7, carbs: 18, fat: 0.2, category: "fruits" },
+            { name: "Pineapple", calories: 50, protein: 0.5, carbs: 13, fat: 0.1, category: "fruits" },
+            { name: "Mango", calories: 60, protein: 0.8, carbs: 15, fat: 0.4, category: "fruits" },
+            { name: "Avocado", calories: 160, protein: 2, carbs: 9, fat: 15, category: "fruits" },
+            { name: "Kiwi", calories: 61, protein: 1.1, carbs: 15, fat: 0.5, category: "fruits" },
+            
+            // Grains & Carbs (per 100g)
+            { name: "Brown Rice", calories: 111, protein: 2.6, carbs: 23, fat: 0.9, category: "grains" },
+            { name: "Quinoa", calories: 120, protein: 4.4, carbs: 21, fat: 1.9, category: "grains" },
+            { name: "Whole Wheat Pasta", calories: 124, protein: 5, carbs: 25, fat: 1, category: "grains" },
+            { name: "Potato", calories: 77, protein: 2, carbs: 17, fat: 0.1, category: "grains" },
+            { name: "Bread", calories: 266, protein: 9, carbs: 49, fat: 3.2, category: "grains" },
+            { name: "Tortilla", calories: 218, protein: 5.7, carbs: 45, fat: 2.3, category: "grains" },
+            
+            // Dairy (per 100g)
+            { name: "Cheddar Cheese", calories: 404, protein: 25, carbs: 1.3, fat: 33, category: "dairy" },
+            { name: "Cottage Cheese", calories: 98, protein: 11, carbs: 3.4, fat: 4.3, category: "dairy" },
+            { name: "Skim Milk", calories: 35, protein: 3.4, carbs: 5, fat: 0.1, category: "dairy" },
+            { name: "Yogurt", calories: 61, protein: 3.5, carbs: 4.7, fat: 3.3, category: "dairy" },
+            { name: "Butter", calories: 717, protein: 0.9, carbs: 0.1, fat: 81, category: "dairy" },
+            
+            // Nuts & Seeds (per 100g)
+            { name: "Walnuts", calories: 654, protein: 15, carbs: 14, fat: 65, category: "nuts" },
+            { name: "Peanuts", calories: 567, protein: 26, carbs: 16, fat: 49, category: "nuts" },
+            { name: "Chia Seeds", calories: 486, protein: 17, carbs: 42, fat: 31, category: "nuts" },
+            { name: "Sunflower Seeds", calories: 584, protein: 21, carbs: 20, fat: 51, category: "nuts" },
+            { name: "Pumpkin Seeds", calories: 559, protein: 30, carbs: 11, fat: 49, category: "nuts" },
+            
+            // Snacks (per 100g)
+            { name: "Protein Bar", calories: 400, protein: 20, carbs: 45, fat: 15, category: "snacks" },
+            { name: "Granola", calories: 471, protein: 10, carbs: 64, fat: 20, category: "snacks" },
+            { name: "Popcorn", calories: 387, protein: 13, carbs: 78, fat: 5, category: "snacks" },
+            { name: "Dark Chocolate", calories: 546, protein: 4.9, carbs: 62, fat: 31, category: "snacks" },
+            { name: "Trail Mix", calories: 462, protein: 14, carbs: 45, fat: 29, category: "snacks" },
+            { name: "Rice Cakes", calories: 387, protein: 8, carbs: 81, fat: 3, category: "snacks" }
+        ];
+
+        // Unit conversion factors (to grams)
+        const unitConversions = {
+            grams: 1,
+            kilograms: 1000,
+            ounces: 28.35,
+            pounds: 453.6,
+            cups: {
+                "Oatmeal": 80,
+                "Greek Yogurt": 245,
+                "Eggs": 50,
+                "Whole Wheat Bread": 30,
+                "Banana": 150,
+                "Blueberries": 150,
+                "Almonds": 150,
+                "Milk": 240,
+                "Chicken Breast": 140,
+                "Salmon": 140,
+                "Lean Beef": 140,
+                "Tuna": 140,
+                "Turkey Breast": 140,
+                "Tofu": 240,
+                "Lentils": 200,
+                "Black Beans": 200,
+                "Broccoli": 90,
+                "Spinach": 30,
+                "Carrots": 125,
+                "Bell Pepper": 150,
+                "Cauliflower": 100,
+                "Sweet Potato": 200,
+                "Kale": 65,
+                "Cucumber": 125,
+                "Apple": 125,
+                "Orange": 180,
+                "Strawberries": 150,
+                "Grapes": 150,
+                "Pineapple": 165,
+                "Mango": 165,
+                "Avocado": 150,
+                "Kiwi": 75,
+                "Brown Rice": 195,
+                "Quinoa": 185,
+                "Whole Wheat Pasta": 125,
+                "Potato": 150,
+                "Bread": 28,
+                "Tortilla": 45,
+                "Cheddar Cheese": 113,
+                "Cottage Cheese": 225,
+                "Skim Milk": 240,
+                "Yogurt": 245,
+                "Butter": 227,
+                "Walnuts": 120,
+                "Peanuts": 140,
+                "Chia Seeds": 140,
+                "Sunflower Seeds": 140,
+                "Pumpkin Seeds": 130,
+                "Protein Bar": 60,
+                "Granola": 120,
+                "Popcorn": 25,
+                "Dark Chocolate": 100,
+                "Trail Mix": 140,
+                "Rice Cakes": 9
+            },
+            tablespoons: {
+                "Greek Yogurt": 15,
+                "Milk": 15,
+                "Butter": 14,
+                "Peanut Butter": 16,
+                "Honey": 21,
+                "Olive Oil": 14
+            },
+            teaspoons: {
+                "Sugar": 4,
+                "Salt": 6,
+                "Honey": 7,
+                "Olive Oil": 5
+            },
+            pieces: {
+                "Eggs": 50,
+                "Whole Wheat Bread": 28,
+                "Banana": 118,
+                "Apple": 182,
+                "Orange": 131,
+                "Kiwi": 76
+            }
+        };
+
+        // Nutrition Plan Functions
+        let currentMealType = '';
+        let selectedFood = null;
+
+        function showFoodSelectionModal(mealType) {
+            currentMealType = mealType;
+            selectedFood = null;
+            populateFoodList();
+            showModal('foodSelectionModal');
+        }
+
+        function populateFoodList() {
+            const foodList = document.getElementById('foodList');
+            foodList.innerHTML = '';
+            
+            foodDatabase.forEach(food => {
+                const foodCard = document.createElement('div');
+                foodCard.className = 'food-item-card';
+                foodCard.onclick = () => selectFood(food, foodCard);
+                
+                foodCard.innerHTML = `
+                    <div class="food-name">${food.name}</div>
+                    <div class="food-category">${food.category}</div>
+                    <div class="food-nutrition">
+                        <div class="nutrition-item">
+                            <div class="nutrition-label">Calories</div>
+                            <div class="nutrition-value">${food.calories}</div>
+                        </div>
+                        <div class="nutrition-item">
+                            <div class="nutrition-label">Protein</div>
+                            <div class="nutrition-value">${food.protein}g</div>
+                        </div>
+                        <div class="nutrition-item">
+                            <div class="nutrition-label">Carbs</div>
+                            <div class="nutrition-value">${food.carbs}g</div>
+                        </div>
+                        <div class="nutrition-item">
+                            <div class="nutrition-label">Fat</div>
+                            <div class="nutrition-value">${food.fat}g</div>
+                        </div>
+                    </div>
+                `;
+                
+                foodList.appendChild(foodCard);
+            });
+        }
+
+        function selectFood(food, card) {
+            // Remove selection from all cards
+            document.querySelectorAll('.food-item-card').forEach(c => c.classList.remove('selected'));
+            // Select this card
+            card.classList.add('selected');
+            selectedFood = food;
+            
+            // Show the add button for this food
+            const addButton = card.querySelector('.btn-add-food');
+            if (!addButton) {
+                const button = document.createElement('button');
+                button.className = 'btn-add-food';
+                button.textContent = `Add to ${currentMealType}`;
+                button.onclick = (e) => {
+                    e.stopPropagation();
+                    addSelectedFood(food);
+                };
+                card.appendChild(button);
+            }
+        }
+
+        function addSelectedFood(food) {
+            if (!food) return;
+            addFoodToMealPlan(food, currentMealType);
+            closeModal('foodSelectionModal');
+        }
+
+        function createMealItemElement(food) {
+            const mealItem = document.createElement('div');
+            mealItem.className = 'meal-item';
+            
+            // Store base nutrition per 100g
+            mealItem.dataset.calories = food.calories;
+            mealItem.dataset.protein = food.protein;
+            mealItem.dataset.carbs = food.carbs;
+            mealItem.dataset.fat = food.fat;
+            
+            mealItem.innerHTML = `
+                <div class="serving-controls">
+                    <span class="serving-label">Amount:</span>
+                    <input type="number" class="serving-amount" value="100" min="1" step="1">
+                    <select class="serving-unit">
+                        <option value="grams">Grams</option>
+                        <option value="cups">Cups</option>
+                        <option value="tablespoons">Tablespoons</option>
+                        <option value="pieces">Pieces</option>
+                    </select>
+                </div>
+                <input type="text" value="${food.name}" class="food-item" readonly>
+                <div class="nutrition-inputs">
+                    <div class="nutrition-input">
+                        <div class="nutrition-label">Calories</div>
+                        <div class="nutrition-value" id="caloriesValue">${food.calories}</div>
+                    </div>
+                    <div class="nutrition-input">
+                        <div class="nutrition-label">Protein (g)</div>
+                        <div class="nutrition-value" id="proteinValue">${food.protein}</div>
+                    </div>
+                    <div class="nutrition-input">
+                        <div class="nutrition-label">Carbs (g)</div>
+                        <div class="nutrition-value" id="carbsValue">${food.carbs}</div>
+                    </div>
+                    <div class="nutrition-input">
+                        <div class="nutrition-label">Fat (g)</div>
+                        <div class="nutrition-value" id="fatValue">${food.fat}</div>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-danger btn-small" onclick="removeMealItem(this)">Remove</button>
+            `;
+            
+            // Add event listeners to recalculate nutrition when amount or unit changes
+            const amountInput = mealItem.querySelector('.serving-amount');
+            const unitSelect = mealItem.querySelector('.serving-unit');
+            
+            amountInput.addEventListener('input', () => updateNutritionValues(mealItem));
+            unitSelect.addEventListener('change', () => updateNutritionValues(mealItem));
+            
+            return mealItem;
+        }
+
+        function updateNutritionValues(mealItem) {
+            const amount = parseFloat(mealItem.querySelector('.serving-amount').value) || 0;
+            const unit = mealItem.querySelector('.serving-unit').value;
+            const foodName = mealItem.querySelector('.food-item').value;
+            
+            // Convert to grams
+            let grams = amount;
+            if (unit !== 'grams') {
+                if (unit === 'cups' && unitConversions.cups[foodName]) {
+                    grams = amount * unitConversions.cups[foodName];
+                } else if (unit === 'tablespoons' && unitConversions.tablespoons[foodName]) {
+                    grams = amount * unitConversions.tablespoons[foodName];
+                } else if (unit === 'pieces' && unitConversions.pieces[foodName]) {
+                    grams = amount * unitConversions.pieces[foodName];
+                } else {
+                    // Default conversion if specific food not found
+                    if (unit === 'cups') grams = amount * 240;
+                    else if (unit === 'tablespoons') grams = amount * 15;
+                    else if (unit === 'pieces') grams = amount * 100; // Average piece
+                }
+            }
+            
+            // Calculate nutrition per serving
+            const factor = grams / 100; // Nutrition is per 100g
+            const calories = (mealItem.dataset.calories * factor).toFixed(0);
+            const protein = (mealItem.dataset.protein * factor).toFixed(1);
+            const carbs = (mealItem.dataset.carbs * factor).toFixed(1);
+            const fat = (mealItem.dataset.fat * factor).toFixed(1);
+            
+            // Update display
+            mealItem.querySelector('#caloriesValue').textContent = calories;
+            mealItem.querySelector('#proteinValue').textContent = protein;
+            mealItem.querySelector('#carbsValue').textContent = carbs;
+            mealItem.querySelector('#fatValue').textContent = fat;
+        }
+
+        function addFoodToMealPlan(food, mealType) {
+            // Find the meal section in the current modal
+            let mealSection = null;
+            let mealItems = null;
+            
+            // Find meal section by text content
+            const mealSections = document.querySelectorAll('.meal-section');
+            for (let section of mealSections) {
+                const h4 = section.querySelector('h4');
+                if (h4 && h4.textContent.toLowerCase() === mealType.toLowerCase()) {
+                    mealSection = section;
+                    break;
+                }
+            }
+            
+            if (!mealSection) {
+                console.error('Meal section not found for:', mealType);
+                return;
+            }
+            
+            mealItems = mealSection.querySelector('.meal-items');
+            
+            const mealItem = createMealItemElement(food);
+            mealItems.appendChild(mealItem);
+        }
+
+        function addMealItem(mealType) {
+            showFoodSelectionModal(mealType);
+        }
+
+        function removeMealItem(button) {
+            button.closest('.meal-item').remove();
+        }
+
+        // ... rest of the existing JavaScript ...
+    </script>
+</body>
+</html>
